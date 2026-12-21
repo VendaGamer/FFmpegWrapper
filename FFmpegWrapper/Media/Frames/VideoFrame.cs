@@ -2,45 +2,48 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
+
 using Codecs;
 using Codecs.Decoding;
 using Codecs.Encoding;
+
 using Extensions;
+
 using Processing;
 
 public sealed class VideoFrame : MediaFrame
 {
-    
+
     #region Properties
 
     public PictureFormat Format {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get {
             ref var handle = ref Handle.Ref;
-            
+
             return new PictureFormat(
                 handle.width,
                 handle.height,
-                (AVPixelFormat)handle.format, 
+                (AVPixelFormat)handle.format,
                 handle.sample_aspect_ratio);
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         set {
             ref var handle = ref Handle.Ref;
-            
+
             handle.width = value.Width;
             handle.height = value.Height;
             handle.format = (int)value.PixelFormat;
             handle.sample_aspect_ratio = value.AspectRatio;
         }
     }
-    
-    
+
+
     public PictureColorspace Colorspace {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get {
-            ref var handle =  ref Handle.Ref;
-                
+            ref var handle = ref Handle.Ref;
+
             return new PictureColorspace(
                 handle.colorspace,
                 handle.color_primaries,
@@ -51,7 +54,7 @@ public sealed class VideoFrame : MediaFrame
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         set {
             ref var handle = ref Handle.Ref;
-                
+
             handle.colorspace = value.Matrix;
             handle.color_primaries = value.Primaries;
             handle.color_trc = value.Transfer;
@@ -64,8 +67,7 @@ public sealed class VideoFrame : MediaFrame
     public bool IsHardwareFrame {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get {
-            unsafe
-            {
+            unsafe {
                 return Handle.Ref.hw_frames_ctx is not null;
             }
         }
@@ -74,32 +76,35 @@ public sealed class VideoFrame : MediaFrame
     /// <summary> Whether the frame rows are flipped. Alias for <c>RowSize[0] &lt; 0</c>. </summary>
     public bool IsVerticallyFlipped {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => Handle.Ref.linesize[0] < 0;
+        get {
+            unsafe {
+                return Handle.Ref.linesize_8[0] < 0;
+            }
+        }
     }
 
     #endregion
-    
+
     #region Constructors
-    
+
     /// <inheritdoc />
     public VideoFrame(int width, int height, AVPixelFormat fmt) : this()
     {
-        unsafe
-        {
+        unsafe {
             if (width <= 0 || height <= 0) {
                 throw new ArgumentException("Invalid frame dimensions.");
             }
-            
+
             _handle->width = width;
             _handle->height = height;
             _handle->format = (int)fmt;
-            
+
             if (av_frame_get_buffer(_handle, 0) < 0) {
-                
+
                 fixed (AVFrame** ptr = &_handle) {
                     av_frame_free(ptr);
                 }
-                
+
                 throw new Exception("Failed to allocate frame buffers.");
             }
         }
@@ -126,27 +131,25 @@ public sealed class VideoFrame : MediaFrame
     /// Allocates an empty <see cref="AVFrame"/>
     public VideoFrame()
     {
-        
+
     }
-    
+
     #endregion
 
     #region Methods
-    
+
     /// <summary> Returns a view over the pixel row for the specified plane. </summary>
     /// <remarks> The returned span may be longer than <see cref="Width"/> due to padding. </remarks>
     /// <param name="y">Row index, in top to bottom order.</param>
     public Span<T> GetRowSpan<T>(int y, int plane = 0) where T : unmanaged
     {
-        unsafe
-        {
-            if ((uint)y >= (uint)GetPlaneSize(plane).Height) {
+        unsafe {
+            if ((uint)y >= (uint)GetPlaneSize(plane).Height)
                 throw new ArgumentOutOfRangeException();
-            }
 
             GetPlaneSpan<T>(plane, out int stride);
-            
-            return new Span<T>((void*)Handle.Ref.data[plane][y * stride], stride);
+
+            return new Span<T>((void*)(&Handle.Raw->data._0)[plane][y * stride], stride);
         }
     }
 
@@ -155,12 +158,11 @@ public sealed class VideoFrame : MediaFrame
     /// <param name="stride">Number of pixels per row.</param>
     public Span<T> GetPlaneSpan<T>(int plane, out int stride) where T : unmanaged
     {
-        unsafe
-        {
+        unsafe {
             int height = GetPlaneSize(plane).Height;
 
-            byte* data = _handle->data[plane];
-            int rowSize = _handle->linesize[plane];
+            byte* data = (&_handle->data._0)[plane];
+            int rowSize = _handle->linesize_8[plane];
 
             if (rowSize < 0) {
                 data += rowSize * (height - 1);
@@ -175,30 +177,31 @@ public sealed class VideoFrame : MediaFrame
     {
         unsafe {
             ref var handle = ref Handle.Ref;
-            
+
             var size = (handle.width, handle.height);
 
             //https://github.com/FFmpeg/FFmpeg/blob/c558fcf41e2027a1096d00b286954da2cc4ae73f/libavutil/imgutils.c#L111
             if (plane == 0) {
                 return size;
             }
-            
+
             var desc = av_pix_fmt_desc_get((AVPixelFormat)handle.format);
-            if (desc == null || (desc->flags & (int)AVPixFmtFlags.AV_PIX_FMT_FLAG_HWACCEL) is not 0) {
+            if (desc == null || (desc->flags & (int)AVPixelFormatFlags.AV_PIX_FMT_FLAG_HWACCEL) is not 0) {
                 throw new InvalidOperationException();
             }
-            
-            
+
+
+            var firstDesc = &desc->comp._0;
             for (int i = 0; i < 4; i++) {
-                if (desc->comp[i].plane != plane) continue;
-                
-                if (i is 1 or 2 && (desc->flags & (int)AVPixFmtFlags.AV_PIX_FMT_FLAG_RGB) is 0) {
+                if (firstDesc[i].plane != plane) continue;
+
+                if (i is 1 or 2 && (desc->flags & (int)AVPixelFormatFlags.AV_PIX_FMT_FLAG_RGB) is 0) {
                     size.width = CeilShr(size.width, desc->log2_chroma_w);
                     size.height = CeilShr(size.height, desc->log2_chroma_h);
                 }
                 return size;
             }
-            
+
             throw new ArgumentOutOfRangeException(nameof(plane));
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -227,8 +230,8 @@ public sealed class VideoFrame : MediaFrame
                 mappedFrame = new VideoFrame(WrapperHelper.UnsafeHandle(frame));
                 return true;
             }
-            
-            Fail:
+
+        Fail:
             mappedFrame = null;
             return false;
         }
@@ -236,8 +239,8 @@ public sealed class VideoFrame : MediaFrame
     /// <summary> Copy data from this frame to <paramref name="dest"/>. At least one of <see langword="this"/> or <paramref name="dest"/> must be a hardware frame. </summary>
     public void TransferTo(VideoFrame dest)
     {
-        unsafe{
-            
+        unsafe {
+
             ThrowIfDisposed();
             if (!IsHardwareFrame) {
                 throw new InvalidOperationException("TransferTo expects a hardware source frame.");
@@ -248,12 +251,12 @@ public sealed class VideoFrame : MediaFrame
             if (formats.IsEmpty) {
                 throw new InvalidOperationException("No transfer formats available from hardware frame.");
             }
-            
+
             // Choose the first software format (avoid hw-accel formats)
             var swFmt = formats[0];
 
             // 2) Initialize destination frame’s geometry and format
-            dest.Handle.Ref.width  = _handle->width;
+            dest.Handle.Ref.width = _handle->width;
             dest.Handle.Ref.height = _handle->height;
             dest.Handle.Ref.format = (int)swFmt;
 
@@ -272,10 +275,9 @@ public sealed class VideoFrame : MediaFrame
     /// <summary> Gets an array of possible source or dest formats usable in <see cref="TransferTo(VideoFrame)"/>. </summary>
     public ReadOnlySpan<AVPixelFormat> GetHardwareTransferFormats(AVHWFrameTransferDirection direction)
     {
-        unsafe
-        {
+        unsafe {
             ThrowIfDisposed();
-            
+
             if (!IsHardwareFrame) {
                 throw new InvalidOperationException("Cannot query transfer formats for non-hardware frame.");
             }
@@ -286,10 +288,10 @@ public sealed class VideoFrame : MediaFrame
                     direction, &pFormats, 0) < 0) {
                 return ReadOnlySpan<AVPixelFormat>.Empty;
             }
-            
+
             var formats =
                 FFHelper.GetSpanFromSentinelTerminatedPtr(pFormats, AVPixelFormat.AV_PIX_FMT_NONE);
-            
+
             av_freep(&pFormats);
 
             return formats;
@@ -301,22 +303,22 @@ public sealed class VideoFrame : MediaFrame
     {
         unsafe {
             var handle = Handle.Raw;
-            
+
             return av_image_fill_black(
-                &handle->data._0, (nint*)&handle->linesize._0,
+                &handle->data._0, (nint*)handle->linesize_8,
                 (AVPixelFormat)handle->format, handle->color_range,
                 handle->width, handle->height
             ) is 0;
         }
     }
-    
+
     public void Save(string fileName, PictureFormat format)
     {
         var span = fileName.AsSpan();
         var extIndex = fileName.LastIndexOf('.');
         if (extIndex is -1)
             throw new ArgumentException("File name must contain an extension.", nameof(fileName));
-        
+
 
         // NET STANDARD BYPASS
         unsafe {
@@ -324,28 +326,28 @@ public sealed class VideoFrame : MediaFrame
 
             fixed (char* chars = span) {
                 var written = Encoding.UTF8.GetBytes(chars, fileName.Length,
-                    fileNameUtf8.RawHandle,fileNameUtf8.Length);
+                    fileNameUtf8.RawHandle, fileNameUtf8.Length);
 
-                var outFor = OutputFormat.FindByExtension(fileNameUtf8.Slice(0, written + 1)); 
+                var outFor = OutputFormat.FindByExtension(fileNameUtf8.Slice(0, written + 1));
                 Save(fileName, format, outFor);
             }
         }
     }
-    
+
     public void Save(string fileName, PictureFormat format, OutputFormat outputFormat)
     {
         ref var handle = ref Handle.Ref;
-        
-        if(handle.width <= 0 || handle.height <= 0)
+
+        if (handle.width <= 0 || handle.height <= 0)
             throw new InvalidOperationException("Frame has zero dimensions; ensure you decoded a video frame before calling Save().");
-        
+
         if (format.Width <= 0 || format.Height <= 0)
             format = new PictureFormat(
                 handle.width,
                 handle.height,
                 (AVPixelFormat)handle.format,
                 handle.sample_aspect_ratio);
-        
+
         if (IsHardwareFrame) {
             using var tmp = new VideoFrame();
             TransferTo(tmp);
@@ -357,31 +359,29 @@ public sealed class VideoFrame : MediaFrame
 
         unsafe {
             var desc = av_pix_fmt_desc_get(format.PixelFormat);
-            
-            int hasAlpha = (int)(desc->flags & (ulong)AVPixFmtFlags.AV_PIX_FMT_FLAG_ALPHA);
-            
-            format = new PictureFormat(format.Width, format.Height, 
+
+            int hasAlpha = (int)(desc->flags & (ulong)AVPixelFormatFlags.AV_PIX_FMT_FLAG_ALPHA);
+
+            format = new PictureFormat(format.Width, format.Height,
                 avcodec_find_best_pix_fmt_of_list(codec.SupportedPixelFormats.RawHandle,
-                    this.Format.PixelFormat, hasAlpha, null)
+                    Format.PixelFormat, hasAlpha, null)
             );
-            
         }
 
-        
         using var tempFrame = new VideoFrame(format);
         using var encoder = new VideoEncoder(codec.Handle, format, Rational.One);
         encoder.Handle.Ref.strict_std_compliance = (int)FFCompliance.FF_COMPLIANCE_UNOFFICIAL;
-        using var sws = new SwScaler(this.Format, format);
-        
+        using var sws = new SwScaler(Format, format);
+
         tempFrame.Colorspace = Colorspace;
-        
+
         encoder.Open();
-        
+
         sws.SetColorspace(Colorspace, tempFrame.Colorspace);
         sws.Convert(Handle, tempFrame.Handle);
-        
+
         encoder.SendFrame(tempFrame.Handle);
-        
+
         using var packet = new MediaPacket();
         encoder.ReceivePacket(packet);
         packet.SaveData(fileName);
@@ -392,7 +392,7 @@ public sealed class VideoFrame : MediaFrame
     public static VideoFrame Load(ReadOnlySpan<byte> filename, TimeSpan? position = null)
     {
         using var demuxer = new MediaDemuxer(filename, default);
-        
+
         if (!demuxer.TryFindBestStream(AVMediaType.AVMEDIA_TYPE_VIDEO, out var stream)) {
             throw new FormatException();
         }
@@ -420,7 +420,7 @@ public sealed class VideoFrame : MediaFrame
         frame.Dispose();
         throw new FormatException();
     }
-    
+
     #endregion
-    
+
 }

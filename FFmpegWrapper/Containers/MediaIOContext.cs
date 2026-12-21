@@ -25,7 +25,6 @@ public readonly struct MediaIOContext : IHandleObserver<AVIOContext>
         }
     }
 
-
     public long BytesWritten {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => Handle.Ref.bytes_written;
@@ -36,7 +35,7 @@ public readonly struct MediaIOContext : IHandleObserver<AVIOContext>
         get => Handle.Ref.bytes_read;
     }
     
-    public nuint Checksum {
+    public CULong Checksum {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => Handle.Ref.checksum;
     }

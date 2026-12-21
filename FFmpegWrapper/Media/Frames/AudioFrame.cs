@@ -1,7 +1,5 @@
 ﻿namespace FFmpegWrapper.Media.Frames;
 
-using System.Runtime.InteropServices;
-
 public class AudioFrame : MediaFrame
 {
 
@@ -30,11 +28,10 @@ public class AudioFrame : MediaFrame
 
     public int Capacity {
         get {
-            unsafe
-            {
+            unsafe {
                 ref var handle = ref Handle.Ref;
-            
-                return handle.linesize[0] / 
+
+                return handle.linesize_8[0] /
                        av_get_bytes_per_sample(SampleFormat)
                        * (IsPlanar ? 1 : handle.ch_layout.nb_channels);
             }
@@ -45,33 +42,31 @@ public class AudioFrame : MediaFrame
 
     #region Constructors
 
-    public AudioFrame(in AudioFormat fmt, int capacity): this()
+    public AudioFrame(in AudioFormat fmt, int capacity) : this()
     {
-        unsafe
-        {
+        unsafe {
             _handle->format = (int)fmt.SampleFormat;
             _handle->sample_rate = fmt.SampleRate;
             _handle->ch_layout = fmt.Layout.Native;
             _handle->nb_samples = capacity;
-            
+
             av_frame_get_buffer(_handle, 0).CheckError("Failed to allocate frame buffers.");
         }
     }
-    public AudioFrame(AVSampleFormat fmt, int sampleRate, int numChannels, int capacity) 
+    public AudioFrame(AVSampleFormat fmt, int sampleRate, int numChannels, int capacity)
         : this(new AudioFormat(fmt, sampleRate, numChannels), capacity) { }
-    
+
     public AudioFrame(Handle<AVFrame> handle) : base(handle) { }
     public AudioFrame() : base() { }
 
     #endregion
 
     #region Methods
-    
+
 
     public Span<T> GetSamples<T>(int channel = 0) where T : unmanaged
     {
-        unsafe
-        {
+        unsafe {
             if ((uint)channel >= (uint)ChannelLayout.NumChannels || (!IsPlanar && channel != 0)) {
                 throw new ArgumentOutOfRangeException();
             }
@@ -100,12 +95,12 @@ public class AudioFrame : MediaFrame
             }
 
             int count = Math.Min(Capacity, samples.Length / fmt.NumChannels);
-            
+
             byte** temp = null;
             av_samples_copy(_handle->extended_data, temp, 0, 0, count, fmt.NumChannels, fmt.SampleFormat);
-                
+
             return count;
-            
+
         }
     }
 

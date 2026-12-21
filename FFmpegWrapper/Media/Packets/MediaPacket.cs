@@ -1,13 +1,14 @@
 ﻿namespace FFmpegWrapper.Media.Packets;
 
 using Core;
+
 using Streams;
 
 public class MediaPacket : FFObject<AVPacket>
 {
-    
+
     #region Properties
-    
+
     /// <summary>
     /// Presentation timestamp in <see cref="MediaStream.TimeBase"/> units; 
     /// the time at which the decompressed packet will be presented to the user. <br/>
@@ -23,10 +24,10 @@ public class MediaPacket : FFObject<AVPacket>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get {
             ref var handle = ref Handle.Ref;
-            
-            if(handle.pts is AV_NOPTS_VALUE)
+
+            if (handle.pts is AV_NOPTS_VALUE)
                 return null;
-            
+
             return handle.pts;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -37,10 +38,10 @@ public class MediaPacket : FFObject<AVPacket>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get {
             ref var handle = ref Handle.Ref;
-            
-            if(handle.dts is AV_NOPTS_VALUE)
+
+            if (handle.dts is AV_NOPTS_VALUE)
                 return null;
-            
+
             return handle.dts;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -52,13 +53,13 @@ public class MediaPacket : FFObject<AVPacket>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => ref Handle.Ref.duration;
     }
-    
+
     public ref int StreamIndex {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => ref Handle.Ref.stream_index;
     }
-    
-    public ref AVPktFlags Flags => ref Unsafe.As<int, AVPktFlags>(ref Handle.Ref.flags);
+
+    public ref AVPacketFlags Flags => ref Unsafe.As<int, AVPacketFlags>(ref Handle.Ref.flags);
 
     /// <inheritdoc cref="AVPacket.pos"/>
     public ref long BytePosition => ref Handle.Ref.pos;
@@ -68,55 +69,52 @@ public class MediaPacket : FFObject<AVPacket>
         get {
             unsafe {
                 ref var handle = ref Handle.Ref;
-                
+
                 return new Span<byte>(handle.data, handle.size);
             }
         }
     }
-    
+
     public unsafe byte* DataRaw => Handle.Ref.data;
-    
+
     public int DataLength => Handle.Ref.size;
 
     public PacketSideDataList SideData {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get {
-            unsafe
-            {
+            unsafe {
                 var handle = Handle.Raw;
                 var source = &handle->side_data;
-                
+
                 return *(PacketSideDataList*)&source;
             }
         }
     }
-    
+
     #endregion
-    
-    
+
+
     #region Constructors
 
     public MediaPacket(Handle<AVPacket> handle) : base(handle) { }
-    
+
     public unsafe MediaPacket() : base(av_packet_alloc()) { }
-    
+
     public MediaPacket(int size) : this()
     {
-        unsafe
-        {
+        unsafe {
             av_new_packet(_handle, size).CheckError("Failed to allocate packet buffer");
         }
     }
-    
+
     #endregion
 
-    
+
 
     /// <summary> Copies the specified data span to the packet, ensuring buffer space. </summary>
     public void SetData(ReadOnlySpan<byte> data)
     {
-        unsafe
-        {
+        unsafe {
             ThrowIfDisposed();
 
             if (_handle->buf == null || _handle->buf->size < (ulong)data.Length + AV_INPUT_BUFFER_PADDING_SIZE) {
@@ -137,22 +135,22 @@ public class MediaPacket : FFObject<AVPacket>
 
     public void SaveData(string fileName)
     {
-    #if NET6_0_OR_GREATER
+#if NET6_0_OR_GREATER
         using var handle = File.OpenHandle(fileName, FileMode.Create, FileAccess.Write);
         RandomAccess.Write(handle, Data, 0);
-    #elif NETSTANDARD2_1_OR_GREATER
+#elif NETSTANDARD2_1_OR_GREATER
         using var fs = new FileStream(fileName, FileMode.Create, FileAccess.Write, FileShare.None);
         fs.Write(Data);
-    #else
+#else
         using var fs = new FileStream(fileName, FileMode.Create, FileAccess.Write, FileShare.None);
         unsafe {
             using var us = new UnmanagedMemoryStream(DataRaw, DataLength);
             us.CopyTo(fs);
         }
 
-    #endif
+#endif
     }
-    
+
     public unsafe void Clear()
     {
         ThrowIfDisposed();

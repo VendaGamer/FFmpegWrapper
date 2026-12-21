@@ -1,7 +1,9 @@
 namespace FFmpegWrapper.Configuration;
 
 using System.Collections.Generic;
+
 using Core;
+
 using Extensions;
 
 /// <summary> Represents an option accepted by a ffmpeg object. </summary>
@@ -14,22 +16,20 @@ public readonly struct ContextOption(Handle<AVOption> handle)
             }
         }
     }
-    
+
     public ReadOnlySpan<byte> Name {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get {
-            unsafe
-            {
+            unsafe {
                 return FFHelper.Utf8SpanFromPtrNullTerm(Handle.Ref.name);
             }
         }
     }
-    
+
     public ReadOnlySpan<byte> Description {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get {
-            unsafe
-            {
+            unsafe {
                 return FFHelper.Utf8SpanFromPtrNullTerm(Handle.Ref.help);
             }
         }
@@ -44,7 +44,7 @@ public readonly struct ContextOption(Handle<AVOption> handle)
     public double MinValue {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => Handle.Ref.min;
-    } 
+    }
     public double MaxValue {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => Handle.Ref.max;
@@ -71,8 +71,7 @@ public readonly struct ContextOption(Handle<AVOption> handle)
     /// <summary> Returns a list of acceptable pre-defined input values. </summary>
     public IReadOnlyList<ContextOption> GetNamedValues()
     {
-        unsafe
-        {
+        unsafe {
             if (_handle->unit == null) {
                 return Array.Empty<ContextOption>();
             }
@@ -107,7 +106,7 @@ public readonly struct ContextOption(Handle<AVOption> handle)
     public static unsafe void Set(void* obj, ReadOnlySpan<byte> name, OptionValue value, AVOptionSearchFlags flags = AVOptionSearchFlags.AV_OPT_SEARCH_CHILDREN)
     {
         var namePtr = name.RawHandle;
-        
+
         //TODO
         int ret = value.ValueType switch {
             AVOptionType.AV_OPT_TYPE_STRING => av_opt_set(obj, namePtr, value._handle->str, (int)flags),
@@ -115,7 +114,7 @@ public readonly struct ContextOption(Handle<AVOption> handle)
             AVOptionType.AV_OPT_TYPE_DOUBLE => av_opt_set_double(obj, namePtr, value._handle->dbl, (int)flags),
             AVOptionType.AV_OPT_TYPE_RATIONAL => av_opt_set_q(obj, namePtr, value._handle->q, (int)flags),
         };
-        
+
         if (ret < 0) {
             string className = FFHelper.PtrToStringUtf8((*(AVClass**)obj)->class_name);
             string strName = FFHelper.PtrToStringUtf8(namePtr);
@@ -142,8 +141,8 @@ public readonly struct ContextOption(Handle<AVOption> handle)
         var opts = new List<ContextOption>();
         AVOption* iter = null;
         while ((iter = av_opt_next(obj, iter)) is not null) {
-            
-            if (iter->type is AVOptionType.AV_OPT_TYPE_CONST || (skipDefaults && av_opt_is_set_to_default(obj, iter) is not 0)) 
+
+            if (iter->type is AVOptionType.AV_OPT_TYPE_CONST || (skipDefaults && av_opt_is_set_to_default(obj, iter) is not 0))
                 continue;
 
             opts.Add(new ContextOption(WrapperHelper.UnsafeHandle(iter)));
@@ -177,7 +176,7 @@ public readonly struct ContextOption(Handle<AVOption> handle)
             }
             opts[j++] = opt;
         }
-        
+
         opts.RemoveRange(j, opts.Count - j);
         return opts;
     }

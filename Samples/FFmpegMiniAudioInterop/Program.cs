@@ -1,6 +1,9 @@
 ﻿using FFmpegBindings.Linked;
+
 using FFmpegMiniAudioInterop.Core;
+
 using FFmpegWrapper.Media;
+
 using MiniAudioBindings.Linked;
 
 FFmpegLinked.Init();

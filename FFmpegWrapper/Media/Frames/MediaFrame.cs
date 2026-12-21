@@ -21,7 +21,7 @@ public abstract class MediaFrame : FFObject<AVFrame>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get {
             var duration = Handle.Ref.duration;
-                
+
             return duration is 0 ? duration : null;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -38,7 +38,7 @@ public abstract class MediaFrame : FFObject<AVFrame>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get {
             unsafe {
-                return new ReadOnlySpan<int>(&Handle.Raw->linesize._0, AV_NUM_DATA_POINTERS);
+                return new ReadOnlySpan<int>(Handle.Raw->linesize_8, AV_NUM_DATA_POINTERS);
             }
         }
     }
@@ -50,7 +50,11 @@ public abstract class MediaFrame : FFObject<AVFrame>
 
     public int Stride {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => Handle.Ref.linesize[0];
+        get {
+            unsafe {
+                return Handle.Ref.linesize_8[0];
+            }
+        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -68,7 +72,7 @@ public abstract class MediaFrame : FFObject<AVFrame>
     protected unsafe MediaFrame() : base(av_frame_alloc()) { }
 
     #endregion
-    
+
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     protected override unsafe void Free()

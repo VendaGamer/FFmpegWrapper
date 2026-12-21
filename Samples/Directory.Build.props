@@ -14,7 +14,6 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <ProjectReference Include="$(MSBuildThisFileDirectory)../Deps/Bindings/FFmpegBindings.Linked/FFmpegBindings.Linked.csproj" />
         <ProjectReference Include="$(MSBuildThisFileDirectory)../FFmpegWrapper/FFmpegWrapper.csproj" />
         
         <Compile Include="$(MSBuildThisFileDirectory)../Deps/Bindings/FFmpegBindings.Linked/Generated/**/*.cs"

@@ -6,11 +6,10 @@ using FFmpegWrapper.Extensions;
 
 public readonly struct ChannelLayout : IWrapped<AVChannelLayout>, IEquatable<ChannelLayout>
 {
-    
+
     #region StaticProperties
 
-    public static ImmutableArray<ChannelLayout> StandardChannelLayouts
-    {
+    public static ImmutableArray<ChannelLayout> StandardChannelLayouts {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => Utils.GetAllStandardChannelLayouts();
     }
@@ -23,29 +22,29 @@ public readonly struct ChannelLayout : IWrapped<AVChannelLayout>, IEquatable<Cha
     private static class Utils
     {
         private static ImmutableArray<ChannelLayout> s_standardChannelLayouts;
-            
+
         public static ImmutableArray<ChannelLayout> GetAllStandardChannelLayouts()
         {
             if (!s_standardChannelLayouts.IsDefault) {
                 return s_standardChannelLayouts;
             }
-                
+
             var builder = ImmutableArray.CreateBuilder<ChannelLayout>(37);
-                
+
             unsafe {
                 void* opaque = null;
                 AVChannelLayout* layout = null;
-                
+
                 while ((layout = av_channel_layout_standard(&opaque)) is not null) {
 
                     AVChannelLayout standard;
                     av_channel_layout_copy(&standard, layout);
-                        
+
                     builder.Add(new ChannelLayout(standard));
                 }
             }
-                
-            s_standardChannelLayouts =  builder.ToImmutable();
+
+            s_standardChannelLayouts = builder.ToImmutable();
             return s_standardChannelLayouts;
         }
     }
@@ -54,33 +53,29 @@ public readonly struct ChannelLayout : IWrapped<AVChannelLayout>, IEquatable<Cha
 
     #region Properties
 
-    public AVChannelOrder Order
-    {
+    public AVChannelOrder Order {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => Native.order;
-    } 
+    }
 
     /// <summary>number of channels</summary>
-    public int NumChannels
-    {
+    public int NumChannels {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => Native.nb_channels;
     }
-        
-    AVChannelLayout IWrapped<AVChannelLayout>.Native
-    {
+
+    AVChannelLayout IWrapped<AVChannelLayout>.Native {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => Native;
     }
 
     #endregion
-    
-    
+
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public AVChannel GetChannel(uint index)
     {
-        unsafe
-        {
+        unsafe {
             var ptr = (AVChannelLayout*)Unsafe.AsPointer(ref Unsafe.AsRef(in Native));
             return av_channel_layout_channel_from_index(ptr, index);
         }
@@ -90,14 +85,13 @@ public readonly struct ChannelLayout : IWrapped<AVChannelLayout>, IEquatable<Cha
     public AVChannel this[uint index] {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get {
-            unsafe
-            {
+            unsafe {
                 var ptr = (AVChannelLayout*)Unsafe.AsPointer(ref Unsafe.AsRef(in Native));
                 return av_channel_layout_channel_from_index(ptr, index);
             }
         }
     }
-    
+
     public readonly AVChannelLayout Native;
 
     /// <summary>
@@ -122,26 +116,26 @@ public readonly struct ChannelLayout : IWrapped<AVChannelLayout>, IEquatable<Cha
     /// <param name="channelOrder"></param>
     /// <param name="channelNum">Number of channels</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ChannelLayout(AVChannelOrder channelOrder, int channelNum, AVChannelFlags flags)
-        :this(new AVChannelLayout {
-                order = channelOrder,
-                nb_channels = channelNum,
-                opaque = null,
-                u = new AVChannelLayout_u {
-                    map = null,
-                    mask = (ulong)flags
-                }})
+    public ChannelLayout(AVChannelOrder channelOrder, int channelNum, AVChannelLayoutMask mask)
+        : this(new AVChannelLayout {
+            order = channelOrder,
+            nb_channels = channelNum,
+            opaque = null,
+            u = new AVChannelLayout_u {
+                map = null,
+                mask = (ulong)mask
+            }
+        })
     {
-        
+
     }
-    
-    
+
+
     /// <summary> Get the default channel layout for a given number of channels. </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ChannelLayout GetDefault(int numChannels)
     {
-        unsafe
-        {
+        unsafe {
             ChannelLayout layout = default;
             av_channel_layout_default(&layout.Native, numChannels);
             return layout;
@@ -153,29 +147,27 @@ public readonly struct ChannelLayout : IWrapped<AVChannelLayout>, IEquatable<Cha
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ChannelLayout FromMask(ulong mask)
     {
-        unsafe
-        {
+        unsafe {
             ChannelLayout layout = default;
             if (av_channel_layout_from_mask(&layout.Native, mask) < 0)
                 throw new ArgumentException(nameof(mask));
-            
+
             return layout;
         }
     }
-    
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ChannelLayout FromString(ReadOnlySpan<byte> str)
     {
-        unsafe
-        {
+        unsafe {
             ChannelLayout layout = default;
             if (av_channel_layout_from_string(&layout.Native, str.RawHandle) < 0)
                 throw new ArgumentException(nameof(str));
-            
+
             return layout;
         }
     }
-    
+
 
     /// <inheritdoc />
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -193,8 +185,7 @@ public readonly struct ChannelLayout : IWrapped<AVChannelLayout>, IEquatable<Cha
     /// <inheritdoc />
     public bool Equals(ChannelLayout other)
     {
-        unsafe
-        {
+        unsafe {
             var ptr = (AVChannelLayout*)Unsafe.AsPointer(ref Unsafe.AsRef(in Native));
             return av_channel_layout_compare(ptr, &other.Native) is 0;
         }
@@ -211,14 +202,10 @@ public readonly struct ChannelLayout : IWrapped<AVChannelLayout>, IEquatable<Cha
         hash.Add(Native.order);
         hash.Add(Native.nb_channels);
 
-        if (Native.order == AVChannelOrder.AV_CHANNEL_ORDER_NATIVE)
-        {
+        if (Native.order == AVChannelOrder.AV_CHANNEL_ORDER_NATIVE) {
             hash.Add(Native.u.mask);
-        }
-        else
-        {
-            for (int i = 0; i < Native.nb_channels; i++)
-            {
+        } else {
+            for (int i = 0; i < Native.nb_channels; i++) {
                 unsafe {
                     hash.Add(Native.u.map[i].id);
                 }

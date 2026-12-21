@@ -1,10 +1,7 @@
 ﻿namespace FFmpegWrapper.Codecs.Decoding;
 
-using System.Runtime.InteropServices;
-
-using Extensions;
-
 using Hardware;
+
 using Media;
 
 public class VideoDecoder : MediaDecoder
@@ -60,11 +57,7 @@ public class VideoDecoder : MediaDecoder
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public VideoDecoder(Handle<AVCodecContext> handle) : base(handle)
     {
-        unsafe {
-            _handle->get_format =
-                (delegate* unmanaged[Cdecl]<AVCodecContext*, AVPixelFormat*, AVPixelFormat>)
-                Marshal.GetFunctionPointerForDelegate(GetFormatCore);
-        }
+        
     }
     
     /// <summary>
@@ -81,22 +74,5 @@ public class VideoDecoder : MediaDecoder
         ThrowIfDisposed();
         
         SetHardwareContext(config, device, null);
-    }
-    
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private unsafe AVPixelFormat GetFormatCore(
-        AVCodecContext* ctx,
-        AVPixelFormat* formats) => GetFormat(
-        FFHelper.GetSpanFromSentinelTerminatedPtr(formats,
-            AVPixelFormat.AV_PIX_FMT_NONE));
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    protected virtual AVPixelFormat GetFormat(
-        ReadOnlySpan<AVPixelFormat> pixelFormats)
-    {
-        unsafe
-        {
-            return avcodec_default_get_format(Handle, pixelFormats.RawHandle);
-        }
     }
 }
